@@ -292,29 +292,45 @@ export function createSkillGate(ctx, ownedSkills) {
     return memory.get(agent)?.entered.has(skillName) === true;
   }
 
+  /**
+   * 生成一个 `when` 条件。条件只读状态，不写注册、不发请求；抛错会让 step 以
+   * TOOL_ACTIVATION_FAILED 失败，所以这里一律降级为 false 并记一次日志。
+   *
+   * @param skillName 本组工具所属的 skill
+   */
+  function makeWhen(skillName) {
+    return async ({ agent, signal } = {}) => {
+      if (process.env.CP_TOOLS_SKILL_GATE === 'off') return true;
+      try {
+        signal?.throwIfAborted?.();
+        await ready;
+        signal?.throwIfAborted?.();
+        seed(agent);
+        return owned.has(skillName) && isLoaded(agent, skillName);
+      } catch (error) {
+        if (signal?.aborted === true) throw error;
+        warnOnce(`when:${skillName}`, `判断 ${skillName} 是否可见失败，本步按不可见处理`, error);
+        return false;
+      }
+    };
+  }
+
   return {
     ready,
 
+    when: makeWhen,
+
     /**
-     * 生成一个 `when` 条件。条件只读状态，不写注册、不发请求；抛错会让 step 以
-     * TOOL_ACTIVATION_FAILED 失败，所以这里一律降级为 false 并记一次日志。
-     *
-     * @param skillName 本组工具所属的 skill
+     * 任一 skill 加载即可见：一组工具被多个入口 skill 共用时用
+     * （例如 tickets 的读工具同时服务于 `tickets` 与 `repro`）。
      */
-    when(skillName) {
-      return async ({ agent, signal } = {}) => {
-        if (process.env.CP_TOOLS_SKILL_GATE === 'off') return true;
-        try {
-          signal?.throwIfAborted?.();
-          await ready;
-          signal?.throwIfAborted?.();
-          seed(agent);
-          return owned.has(skillName) && isLoaded(agent, skillName);
-        } catch (error) {
-          if (signal?.aborted === true) throw error;
-          warnOnce(`when:${skillName}`, `判断 ${skillName} 是否可见失败，本步按不可见处理`, error);
-          return false;
+    whenAny(skillNames) {
+      const predicates = (Array.isArray(skillNames) ? skillNames : [skillNames]).map((name) => makeWhen(name));
+      return async (context = {}) => {
+        for (const predicate of predicates) {
+          if (await predicate(context)) return true;
         }
+        return false;
       };
     },
 

@@ -150,6 +150,7 @@ const skills = [
   ['cp-docs', 'src/docs/skills/cp-docs/SKILL.md'],
   ['firmware', 'src/firmware/skills/firmware/SKILL.md'],
   ['tickets', 'src/tickets/skills/tickets/SKILL.md'],
+  ['repro', 'src/tickets/skills/repro/SKILL.md'],
   ['cpservice', 'src/cpservice/skills/cpservice/SKILL.md'],
   ['flash', 'src/flash/skills/flash/SKILL.md'],
   ['bpms', 'src/bpms/skills/bpms/SKILL.md'],

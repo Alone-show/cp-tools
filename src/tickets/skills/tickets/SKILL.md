@@ -10,7 +10,7 @@ user-invocable: false
 
 `/tickets` 命令是主入口（正文注入 + 工具本步可见），也可直接用自然语言问。两条能力线，数据都在 Teambition「【研发部】CI/CD 发版流程」看板与 alist `/PROD` 的 commit 日志里：
 
-1. **工单现象**：`ticket_search` —— 按现象找工单/任务号、看谁跟的、解决没有、属于哪个版本。
+1. **工单现象**：`ticket_search` —— 按现象找工单/任务号、看谁跟的、解决没有、属于哪个版本；拿到链接/号之后用 `ticket_task` 看这一单的详情、评论与附件。
 2. **历史 bug**：`ticket_bug_check` / `ticket_bug_models` / `ticket_bug_log` / `ticket_bug_matrix` —— 判断 bug 是否已修复、是否进入客户正式版、其它机型/系统/芯片有没有同步。
 
 **只负责工单与 bug**：固件版本、线刷/OTA 直链走 `firmware` skill（`firmware_find` / `firmware_models`）。
@@ -20,6 +20,7 @@ user-invocable: false
 | 工具 | 用途 |
 |---|---|
 | `ticket_search` | 按现象/关键词搜 TB：任务号 `#uniqueId`、标题、阶段、状态、日期、执行人、链接、所属版本；`scope=tasks` 覆盖全部任务，`scope=issues` 看版本子任务状态 |
+| `ticket_task` | 按**任务链接/24 位 id** 读一单：阶段、执行人、创建/更新/截止、正文基础信息（机型/SN/订单/系统类别/OS版本/优先级）、全部评论、阶段变更时间线、评论附件；`download:true` 把附件下到 `~/Downloads`（TB 直链 30 分钟有效，须当次下） |
 | `ticket_sync` | 拉 TB 看板 + 子任务，重建本地索引（60–90 秒；`issues:false` 只拉任务） |
 | `ticket_login` | 刷新 TB 登录凭据（与 firmware 共用同一份 token） |
 | `ticket_bug_check` | bug 现象 → 疑似修复提交、是否进客户正式版、跨机型/系统/芯片覆盖；附 TB 子任务证据 |
@@ -37,6 +38,20 @@ user-invocable: false
 - 结果里 `#6685` 这种就是 TB 任务号（`uniqueId`）；标题只有 `ITR:` 前缀、没有数字时如实说明，不要编造 ITR 编号。
 - 子任务状态口径：已解决 / 待解决 / 暂挂起 / 已拒绝；「完成待验证」仍算待解决。
 - 默认不限客户（工单可能没有客户字段）；`issues` 口径仍默认 CP，`otherCustomers` 要转述。
+
+## 查「这一单现在什么状态 / 评论里给了什么」
+
+用户给的是**任务链接**（`https://www.teambition.com/task/<24位id>`）或 24 位 id 时，用 `ticket_task`，不要用 `ticket_search` 拿现象词去猜：
+
+```text
+ticket_task { task: "<链接>", download: true }
+```
+
+- 先看 `stage`（`taskflowstatus`）与 `executor`，再看 `fields["OS版本"]` / `fields["机型名称"]` —— 这两项是订单/复现的权威来源。
+- 评论按时间正序返回；`attachments[]` 里 `downloaded:true` 的带 `path` 与 `sha256`，可直接当交付物用。
+- 附件是 `.zip` 多半是现场日志包：解压看，不要当安装包；`.apk` / `.deb` 才是客户程序。
+- 传 `#9105` 这类任务号会返回 `bad_input`：那是 uniqueId，先用 `ticket_search` 找到任务再说。
+- 看完状态若要**刷到工单版本并部署评论里的客户程序**，转 `/repro`（`repro` skill）：它接 `ticket_task` 的结果往下走。
 
 ## 查「这个问题解决没有 / 修进正式版没有」
 
@@ -59,3 +74,4 @@ user-invocable: false
 - 不要用 bash 直接读 `.tbfw` / `.fixfinder` / `token.json`，也不要手工拼 alist 路径；一律走工具。
 - TB 登录态失效时先 `ticket_login`；`ticket_sync` 返回 `needs_auth` 就说明原因并引导登录。
 - 全量历史 / 完整状态才需要 `ticket_sync` 后用 `source: "index"`；日常查询不必 sync。
+- `ticket_task` 只读单条任务，不需要 `ticket_sync`，也不改工单（不评论、不改阶段/字段）。

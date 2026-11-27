@@ -18,6 +18,8 @@ const read = (rel) => fs.readFileSync(path.join(SKILL_DIR, rel), 'utf8');
 const headingsOf = (text) => new Set([
   ...[...text.matchAll(/^## (\d+)\./gm)].map((x) => x[1]),
   ...[...text.matchAll(/^### (\d+\.\d+)/gm)].map((x) => x[1]),
+  // §0 主线里的 0.1–0.4 是**加粗小标题**而不是 ### 标题，也要算章节，否则 §0.4 会被误判为不存在
+  ...[...text.matchAll(/^\*\*(\d+\.\d+)\s/gm)].map((x) => x[1]),
 ]);
 
 // 1) 插件契约

@@ -39,6 +39,7 @@ DeepSeek Harness 插件：一个 `/tickets` 命令入口（或模型加载 `tick
 | `ticket_search` | 机型 + 系统 + 客户 → 固件版本、构建日期、线刷/OTA 链接；机型歧义返回候选 |
 | `ticket_bug_models` | TB 看板里的机型族、同族写法、变体 |
 | `ticket_search` | TB 当前/历史版本任务的子任务状态（已解决/待解决/已拒绝/暂挂起） |
+| `ticket_task` | 任务链接/24 位 id → 阶段、执行人、正文基础信息（机型/OS版本/订单）、全部评论、附件（可下载） |
 | `ticket_sync` | 拉 TB 看板 + 子任务，建全量索引（可选 `issues:false` / `force:true`） |
 | `ticket_login` | 刷新 Teambition 登录凭据 |
 | `ticket_bug_check` | bug → 疑似修复提交、是否进入客户正式版、跨机型/系统/芯片覆盖；默认附带 TB 证据 |
@@ -48,6 +49,7 @@ DeepSeek Harness 插件：一个 `/tickets` 命令入口（或模型加载 `tick
 | `ticket_bug_sync` | 同步 alist `/PROD` 的 commit 索引（只读） |
 
 固件版本、线刷/OTA 直链的查询见 [`docs/firmware.md`](firmware.md)（`/firmware`），本子插件不返回固件链接。
+「刷到工单版本并装评论里的客户程序」走第二个 skill `repro`（`/repro`），它只做串联，不重复实现固件与刷写。
 
 ## ticket_search
 

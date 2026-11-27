@@ -98,6 +98,24 @@ export function createTbClient({ cookie, fetchImpl = globalThis.fetch, timeoutMs
     return json;
   }
 
+  /** 任务时间线（评论 + 附件 + 阶段/字段变更）；按 created 升序返回原始活动。 */
+  async function activities(id, { maxPages = 10 } = {}) {
+    const out = [];
+    let token = '';
+    for (let i = 0; i < maxPages; i += 1) {
+      const json = await get(
+        `https://www.teambition.com/api/v2/tasks/${encodeURIComponent(id)}/activities?pageSize=100${
+          token ? `&pageToken=${encodeURIComponent(token)}` : ''
+        }`,
+      );
+      out.push(...(json.result ?? []));
+      if (!json.nextPageToken) break;
+      token = json.nextPageToken;
+    }
+    out.sort((a, b) => String(a.created ?? '').localeCompare(String(b.created ?? '')));
+    return out;
+  }
+
   async function subtasks(id) {
     const out = [];
     let token = '';
@@ -114,7 +132,7 @@ export function createTbClient({ cookie, fetchImpl = globalThis.fetch, timeoutMs
     return out;
   }
 
-  return { headers, defs, search, task, subtasks };
+  return { headers, defs, search, task, activities, subtasks };
 }
 
 export function normalizeTask(raw, defs) {

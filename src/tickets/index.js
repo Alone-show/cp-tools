@@ -19,6 +19,7 @@ import { PROJECT_ID, asList } from '../tb/constants.js';
 import { matchScore, taskMatches, expandSymptom } from './lib/symptoms.js';
 import { buildIssueRows, renderIssues, isVersionTask, searchBoardTasks } from './lib/issues.js';
 import { fixToolDefinitions } from './lib/bug/tools.js';
+import { ticketTaskToolFor } from './lib/task.js';
 import { readBundledSkill as readSkillFile } from '../shared/skill.js';
 import { createSkillGate, withSkillScope } from '../shared/skill-gate.js';
 import { registerEntryCommand } from '../shared/entry.js';
@@ -26,6 +27,8 @@ import { createWriteGuard, registerToolGuard } from '../shared/write-guard.js';
 
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const SKILL_FILE = path.join(PLUGIN_DIR, 'skills', 'tickets', 'SKILL.md');
+/** 第二个 skill：复现环境部署（工单 → 刷机 → 装客户程序），无独立工具，复用本插件的读工具。 */
+const REPRO_SKILL_FILE = path.join(PLUGIN_DIR, 'skills', 'repro', 'SKILL.md');
 /** 工具描述前置的作用边界（模型可见）。 */
 const TICKETS_SCOPE = '【tickets 技能】只读查证：不写库、不反查客户代码与机型别名、不给固件直链。';
 
@@ -681,16 +684,22 @@ function readBundledSkill() {
   return readSkillFile(SKILL_FILE);
 }
 
+function readBundledReproSkill() {
+  return readSkillFile(REPRO_SKILL_FILE);
+}
+
 export const name = 'cp-tickets';
 export const inject = ['tools', 'skills'];
 
 export function apply(ctx) {
   // 先解析 skill：解析失败就让插件行显式失败，避免留下永远不可见的工具。
   const skill = readBundledSkill();
-  // 工具只在加载过 tickets skill 之后才可见（见 shared/skill-gate.js）。
-  const gate = createSkillGate(ctx, ['tickets']);
-  const when = gate.when('tickets');
+  const reproSkill = readBundledReproSkill();
+  // 工具只在加载过 tickets / repro skill 之后才可见（见 shared/skill-gate.js）。
+  const gate = createSkillGate(ctx, ['tickets', 'repro']);
+  const when = gate.whenAny(['tickets', 'repro']);
   ctx.effect(() => ctx.tools.register(withSkillScope(ticketSearchToolFor(ctx), TICKETS_SCOPE), { when }));
+  ctx.effect(() => ctx.tools.register(withSkillScope(ticketTaskToolFor(ctx), TICKETS_SCOPE), { when }));
   ctx.effect(() => ctx.tools.register(withSkillScope(ticketSyncToolFor(ctx), TICKETS_SCOPE), { when }));
   ctx.effect(() => ctx.tools.register(withSkillScope(ticketLoginToolFor(ctx), TICKETS_SCOPE), { when }));
   for (const definition of fixToolDefinitions(ctx, { tbEvidence: (input) => buildTbEvidence(ctx, input) })) {
@@ -707,6 +716,7 @@ export function apply(ctx) {
     ),
   );
   ctx.effect(() => ctx.skills.register(skill));
+  ctx.effect(() => ctx.skills.register(reproSkill));
 
   registerEntryCommand(ctx, {
     name: 'tickets',
@@ -722,7 +732,9 @@ export function apply(ctx) {
 export const __internals = {
   PLUGIN_DIR,
   SKILL_FILE,
+  REPRO_SKILL_FILE,
   readBundledSkill,
+  readBundledReproSkill,
   issueIndexState,
   issuesFromIndex,
   issuesFromLive,

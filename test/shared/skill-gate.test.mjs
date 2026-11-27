@@ -249,3 +249,22 @@ test('withSkillScope 前置边界文本且不改 name/parameters', () => {
   assert.ok(scoped.description.includes('原始描述'));
   assert.equal(withSkillScope({ name: 'x' }, '【x】').description, '【x】');
 });
+
+test('whenAny：任一 skill 加载即可见，未拥有的名字不点亮', async () => {
+  const { ctx } = fakeCtx();
+  const gate = createSkillGate(ctx, ['tickets', 'repro']);
+  const when = gate.whenAny(['tickets', 'repro']);
+  const agent = fakeAgent();
+
+  assert.equal(await when({ agent }), false);
+  gate.activate(agent, 'repro');
+  assert.equal(await when({ agent }), true);
+  assert.equal(await gate.when('tickets')({ agent }), false, '只加载 repro 不该点亮 tickets 专属条件');
+
+  const other = fakeAgent();
+  gate.activate(other, 'tickets');
+  assert.equal(await when({ agent: other }), true);
+
+  const narrow = createSkillGate(ctx, ['tickets']);
+  assert.equal(await narrow.whenAny(['repro'])({ agent: other }), false, '插件不拥有的 skill 名不生效');
+});

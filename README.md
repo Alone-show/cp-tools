@@ -85,8 +85,12 @@ TB 看板快照与登录凭据由 `/tickets` 维护（共用 `.tbfw`），firmwa
 /tickets login
 ```
 
-注册 8 个工具：`ticket_search`、`ticket_sync`、`ticket_login`、`ticket_bug_check`、
+注册 9 个工具：`ticket_search`、`ticket_task`、`ticket_sync`、`ticket_login`、`ticket_bug_check`、
 `ticket_bug_models`、`ticket_bug_log`、`ticket_bug_matrix`、`ticket_bug_sync`。
+其中 `ticket_task` 按任务链接/24 位 id 读单条工单（阶段、执行人、正文基础信息、全部评论、阶段变更、评论附件，
+附件可当次下到 `~/Downloads`），是「看这单现在什么状态 / 评论里给了什么程序」的入口。
+本子插件还带第二个 skill `repro`（`/repro`）：工单 → 刷到工单里的 OS版本 → 部署评论里的客户程序（APK/deb），
+把 `ticket_task`、`firmware_find`、`flash_run` 串成一条主线；固件查找与刷写仍由对应子插件负责。
 与 `/firmware` 共用 TB 缓存（`.tbfw`）与 commit 索引（`.fixfinder`），是本 bundle 里唯一写 TB 索引的子插件。
 
 ### `/cpservice`
