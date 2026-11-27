@@ -6,7 +6,7 @@
 |---|---|---|
 | 产品资料 | `/cp-docs` · 模型加载 | 按机型返回本地全部资料（参数 / 接口与线束表 / 图内文字 / 编程节点 / 工作点），由模型定位作答 |
 | 固件查找 | `/firmware` · 模型加载 | 机型目录（规范名/别名/变体 + 系统/客户/尺寸）→ 选定后给量产固件与线刷/OTA 直链（alist 优先 + minio 备用）；只做固件查找 |
-| 工单与历史问题 | `/tickets` · 模型加载 | 按现象查 TB 工单/任务号与子任务状态；历史 bug 是否修进客户正式版、跨机型/系统/芯片比对 |
+| 工单与历史问题 | `/tickets` · 模型加载 | 按现象查 TB 工单/任务号与子任务状态；历史 bug 是否修进客户正式版、跨机型/系统/芯片比对；`ticket_watch` 后台盯单 |
 | U 盘升级 | `/cpservice` | RK 安卓 / T3 安卓 / RK Debian / T3 Linux 升级包生成与真机验证 |
 | 整机线刷 | `/flash` | 整机镜像覆盖烧写（RK / T3，安卓 / Debian / Buildroot），实时任务阶段、版本号验收；按明确刷机请求或订单链路触发 |
 | BPMS 订单需求 | `/bpms` · 模型加载 | BPMS（CPSales）登录、按「分区/字段名」读写订单需求表、备份与回滚 |
@@ -85,12 +85,14 @@ TB 看板快照与登录凭据由 `/tickets` 维护（共用 `.tbfw`），firmwa
 /tickets login
 ```
 
-注册 9 个工具：`ticket_search`、`ticket_task`、`ticket_sync`、`ticket_login`、`ticket_bug_check`、
+注册 10 个工具：`ticket_search`、`ticket_task`、`ticket_watch`、`ticket_sync`、`ticket_login`、`ticket_bug_check`、
 `ticket_bug_models`、`ticket_bug_log`、`ticket_bug_matrix`、`ticket_bug_sync`。
 其中 `ticket_task` 按任务链接/24 位 id 读单条工单（阶段、执行人、正文基础信息、全部评论、阶段变更、评论附件，
 附件可当次下到 `~/Downloads`），是「看这单现在什么状态 / 评论里给了什么程序」的入口。
 本子插件还带第二个 skill `repro`（`/repro`）：工单 → 刷到工单里的 OS版本 → 部署评论里的客户程序（APK/deb），
 把 `ticket_task`、`firmware_find`、`flash_run` 串成一条主线；固件查找与刷写仍由对应子插件负责。
+`ticket_watch` 可后台盯单：本任务 + 子任务 + 关联任务（递归有上限）的状态/进展/评论变化，默认每 5 分钟巡检，
+有变化才通知登记会话（可选 IM 直投），状态在 `~/.dsh/cp-tools/watch/`；不刷机、不回写工单，Host 关闭时停止巡检。
 与 `/firmware` 共用 TB 缓存（`.tbfw`）与 commit 索引（`.fixfinder`），是本 bundle 里唯一写 TB 索引的子插件。
 
 ### `/cpservice`
@@ -170,7 +172,7 @@ node scripts/live-smoke.mjs   # 在线冒烟；无凭据/断网时 SKIP
 
 ## 工具可见性（命令入口 + skill 激活门）
 
-`bpms_*` / `firmware_*` / `ticket_*` / `cp_docs` / `cp_docs_images` 这 18 个工具**不再常驻**在 tools 数组里。两条加载路径：
+`bpms_*` / `firmware_*` / `ticket_*` / `cp_docs` / `cp_docs_images` 这 19 个工具**不再常驻**在 tools 数组里。两条加载路径：
 
 1. **命令入口（推荐）**：`/firmware`、`/tickets`、`/bpms` 会把 skill 正文作为一条
    `cp-tools-entry` 上下文注入，并立即激活本组工具——**本步**就能用，不额外多一轮。
@@ -200,6 +202,7 @@ node scripts/live-smoke.mjs   # 在线冒烟；无凭据/断网时 SKIP
 |---|---|---|
 | docs | `.cpdocs` | `DSH_CPDOCS_DIR` |
 | firmware / tickets | `.tbfw` / `.fixfinder` | `DSH_TBFW_DIR` / `DSH_FIRMWARE_DIR` / `DSH_FIXFINDER_DIR` |
+| tickets 监控 | `~/.dsh/cp-tools/watch/`（`DSH_HOME`） | `DSH_HOME` |
 
 `DSH_FIRMWARE_NO_PROBE=1` 关闭 TB 实时探测；`DSH_ALIST_DISABLE=1` 关闭 alist；
 `DSH_ALIST_TTL_MS` 控制 alist 目录缓存。

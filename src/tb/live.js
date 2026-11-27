@@ -132,7 +132,26 @@ export function createTbClient({ cookie, fetchImpl = globalThis.fetch, timeoutMs
     return out;
   }
 
-  return { headers, defs, search, task, activities, subtasks };
+  /** 关联对象（任务详情「关联」页）；目前主要用到 linkedType=task。 */
+  async function objectlinks(id) {
+    const out = [];
+    let token = '';
+    for (let i = 0; i < 10; i += 1) {
+      const json = await get(
+        `https://www.teambition.com/api/v2/tasks/${encodeURIComponent(id)}/objectlinks?pageSize=100${
+          token ? `&pageToken=${encodeURIComponent(token)}` : ''
+        }`,
+      );
+      // 与其它列表接口不同：objectlinks 直接返回数组，不包 { result }。
+      const rows = Array.isArray(json) ? json : (json.result ?? []);
+      out.push(...rows);
+      if (!json.nextPageToken) break;
+      token = json.nextPageToken;
+    }
+    return out;
+  }
+
+  return { headers, defs, search, task, activities, subtasks, objectlinks };
 }
 
 export function normalizeTask(raw, defs) {

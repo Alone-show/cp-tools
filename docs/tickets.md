@@ -36,10 +36,9 @@ DeepSeek Harness 插件：一个 `/tickets` 命令入口（或模型加载 `tick
 
 | 工具 | 用途 |
 |---|---|
-| `ticket_search` | 机型 + 系统 + 客户 → 固件版本、构建日期、线刷/OTA 链接；机型歧义返回候选 |
-| `ticket_bug_models` | TB 看板里的机型族、同族写法、变体 |
-| `ticket_search` | TB 当前/历史版本任务的子任务状态（已解决/待解决/已拒绝/暂挂起） |
+| `ticket_search` | TB 当前/历史版本任务的子任务状态（已解决/待解决/已拒绝/暂挂起）；`scope=tasks` 查全部工单 |
 | `ticket_task` | 任务链接/24 位 id → 阶段、执行人、正文基础信息（机型/OS版本/订单）、全部评论、附件（可下载） |
+| `ticket_watch` | 后台盯单：本任务 + 子任务 + 关联任务（递归有上限）的状态/进展/评论/附件变化；默认 5 分钟巡检，有变化才通知会话（可选 IM） |
 | `ticket_sync` | 拉 TB 看板 + 子任务，建全量索引（可选 `issues:false` / `force:true`） |
 | `ticket_login` | 刷新 Teambition 登录凭据 |
 | `ticket_bug_check` | bug → 疑似修复提交、是否进入客户正式版、跨机型/系统/芯片覆盖；默认附带 TB 证据 |
@@ -50,6 +49,19 @@ DeepSeek Harness 插件：一个 `/tickets` 命令入口（或模型加载 `tick
 
 固件版本、线刷/OTA 直链的查询见 [`docs/firmware.md`](firmware.md)（`/firmware`），本子插件不返回固件链接。
 「刷到工单版本并装评论里的客户程序」走第二个 skill `repro`（`/repro`），它只做串联，不重复实现固件与刷写。
+
+## ticket_watch（盯单）
+
+```text
+ticket_watch { action: "create", task: "<链接>", preset: "standard" }
+```
+
+- 监控范围：根任务 + 子任务 + 关联任务（`objectlinks`），深度/节点双上限（默认 2 层、30 节点），按 id 去重，环不会死循环。
+- 状态：`~/.dsh/cp-tools/watch/w_xxxxxxxx.json`，Host 启动后自动恢复；每个 watch 记住创建时的 TB 凭据目录。
+- 巡检：30s 扫一次到期项，默认 5 分钟/次；稳态每个节点只抓 1 次 detail，`updated`/counts 变了才深抓评论、子任务、关联。
+- 通知：默认唤醒登记 watch 的会话（`agent.followup`，会话内折叠通知）；可 `notify="im:<botId>/<targetId>"` 直投 IM；会话不在时进未读队列。
+- 无变化不通知；创建基线时静默；登录态过期只提示一次并暂停，恢复后自动继续。
+- `action`：`create` / `list` / `check` / `update` / `stop` / `channels` / `read`。
 
 ## ticket_search
 

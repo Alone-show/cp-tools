@@ -20,6 +20,8 @@ import { matchScore, taskMatches, expandSymptom } from './lib/symptoms.js';
 import { buildIssueRows, renderIssues, isVersionTask, searchBoardTasks } from './lib/issues.js';
 import { fixToolDefinitions } from './lib/bug/tools.js';
 import { ticketTaskToolFor } from './lib/task.js';
+import { ticketWatchToolFor } from './lib/watch/tool.js';
+import { createWatchService } from './lib/watch/service.js';
 import { readBundledSkill as readSkillFile } from '../shared/skill.js';
 import { createSkillGate, withSkillScope } from '../shared/skill-gate.js';
 import { registerEntryCommand } from '../shared/entry.js';
@@ -31,6 +33,8 @@ const SKILL_FILE = path.join(PLUGIN_DIR, 'skills', 'tickets', 'SKILL.md');
 const REPRO_SKILL_FILE = path.join(PLUGIN_DIR, 'skills', 'repro', 'SKILL.md');
 /** 工具描述前置的作用边界（模型可见）。 */
 const TICKETS_SCOPE = '【tickets 技能】只读查证：不写库、不反查客户代码与机型别名、不给固件直链。';
+/** 监控工具只读 TB、只写本地监控状态。 */
+const WATCH_SCOPE = '【tickets 技能】后台盯单：只读 TB，只写本地监控状态；不回写工单、不做 bug 修复判定。';
 
 /** 可替换的 fetch（离线测试用；运行时就是全局 fetch）。 */
 let fetchImpl = (...args) => globalThis.fetch(...args);
@@ -698,8 +702,34 @@ export function apply(ctx) {
   // 工具只在加载过 tickets / repro skill 之后才可见（见 shared/skill-gate.js）。
   const gate = createSkillGate(ctx, ['tickets', 'repro']);
   const when = gate.whenAny(['tickets', 'repro']);
+
+  // 可选服务：IM 直投与跨会话恢复。没有它们时监控仍可用，只是通知只发本会话/未读队列。
+  let dshIm = null;
+  let agents = null;
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['dshIm'], (child) => {
+      dshIm = child?.dshIm ?? null;
+    });
+    ctx.inject(['agents'], (child) => {
+      agents = child?.agents ?? null;
+    });
+  }
+
+  const watchService = createWatchService(ctx, {
+    fetchImpl: (...args) => fetchImpl(...args),
+    getDshIm: () => dshIm,
+    getAgents: () => agents,
+  });
+  ctx.effect(() => watchService.start());
+
   ctx.effect(() => ctx.tools.register(withSkillScope(ticketSearchToolFor(ctx), TICKETS_SCOPE), { when }));
   ctx.effect(() => ctx.tools.register(withSkillScope(ticketTaskToolFor(ctx), TICKETS_SCOPE), { when }));
+  ctx.effect(() =>
+    ctx.tools.register(
+      withSkillScope(ticketWatchToolFor(ctx, watchService, { getDshIm: () => dshIm }), WATCH_SCOPE),
+      { when },
+    ),
+  );
   ctx.effect(() => ctx.tools.register(withSkillScope(ticketSyncToolFor(ctx), TICKETS_SCOPE), { when }));
   ctx.effect(() => ctx.tools.register(withSkillScope(ticketLoginToolFor(ctx), TICKETS_SCOPE), { when }));
   for (const definition of fixToolDefinitions(ctx, { tbEvidence: (input) => buildTbEvidence(ctx, input) })) {
@@ -741,6 +771,7 @@ export const __internals = {
   tasksFromIndex,
   tasksFromLive,
   buildTbEvidence,
+  createWatchService,
   syncBoard,
   readSubtasks,
   buildIssueRows,

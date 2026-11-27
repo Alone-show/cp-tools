@@ -94,6 +94,7 @@ test('tickets 插件元信息与工具注册', () => {
     'ticket_search',
     'ticket_sync',
     'ticket_task',
+    'ticket_watch',
   ]);
   for (const definition of tools) {
     assert.equal(typeof definition.description, 'string');

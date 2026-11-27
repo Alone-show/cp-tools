@@ -1,6 +1,6 @@
 ---
 name: tickets
-description: 查 TB 工单与历史 bug ——仅在用户问某个**问题/现象**时触发：这故障有人跟吗、任务号多少、谁在处理、解决没有、bug 是否修进客户正式版、其它机型/系统/芯片是否同步。加载本 skill 后 ticket_* 工具才可用。不用于反查客户中文名对应的客户代码、机型规范名/别名、固件版本与线刷直链：固件版本与直链走 firmware；客户名解析不了就直接问用户。
+description: 查 TB 工单与历史 bug ——仅在用户问某个**问题/现象**时触发：这故障有人跟吗、任务号多少、谁在处理、解决没有、bug 是否修进客户正式版、其它机型/系统/芯片是否同步；也可用 `ticket_watch` 后台盯单（本任务/子任务/关联任务的状态、进展、评论变化通知）。加载本 skill 后 ticket_* 工具才可用。不用于反查客户中文名对应的客户代码、机型规范名/别名、固件版本与线刷直链：固件版本与直链走 firmware；客户名解析不了就直接问用户。
 user-invocable: false
 ---
 
@@ -21,6 +21,7 @@ user-invocable: false
 |---|---|
 | `ticket_search` | 按现象/关键词搜 TB：任务号 `#uniqueId`、标题、阶段、状态、日期、执行人、链接、所属版本；`scope=tasks` 覆盖全部任务，`scope=issues` 看版本子任务状态 |
 | `ticket_task` | 按**任务链接/24 位 id** 读一单：阶段、执行人、创建/更新/截止、正文基础信息（机型/SN/订单/系统类别/OS版本/优先级）、全部评论、阶段变更时间线、评论附件；`download:true` 把附件下到 `~/Downloads`（TB 直链 30 分钟有效，须当次下） |
+| `ticket_watch` | 后台盯单：本任务 + 子任务 + 关联任务（递归有上限）的状态/进展/评论/附件变化，默认每 5 分钟巡检，有变化才通知会话（可选 IM 直投） |
 | `ticket_sync` | 拉 TB 看板 + 子任务，重建本地索引（60–90 秒；`issues:false` 只拉任务） |
 | `ticket_login` | 刷新 TB 登录凭据（与 firmware 共用同一份 token） |
 | `ticket_bug_check` | bug 现象 → 疑似修复提交、是否进客户正式版、跨机型/系统/芯片覆盖；附 TB 子任务证据 |
@@ -52,6 +53,19 @@ ticket_task { task: "<链接>", download: true }
 - 附件是 `.zip` 多半是现场日志包：解压看，不要当安装包；`.apk` / `.deb` 才是客户程序。
 - 传 `#9105` 这类任务号会返回 `bad_input`：那是 uniqueId，先用 `ticket_search` 找到任务再说。
 - 看完状态若要**刷到工单版本并部署评论里的客户程序**，转 `/repro`（`repro` skill）：它接 `ticket_task` 的结果往下走。
+
+## 盯单（有变化再通知）
+
+用户说「盯着这单 / 有更新告诉我 / 监控这个任务」时，用 `ticket_watch`，不要自己循环调用 `ticket_task`：
+
+```text
+ticket_watch { action: "create", task: "<链接>", preset: "standard" }
+```
+
+- 默认范围：本任务 + 子任务 + 关联任务，深度 2、最多 30 个节点；`quick` / `full` 可调。
+- 默认每 5 分钟巡检，有变化才通知登记 watch 的会话；创建基线时静默。
+- `action: "list"` 看所有监控与未读；`check` 立即查一次；`stop` 停止；`channels` 看可选 IM 目标。
+- 不要为同一任务重复创建；工具会自动复用已有的 watch。
 
 ## 查「这个问题解决没有 / 修进正式版没有」
 

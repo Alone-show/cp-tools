@@ -1,4 +1,4 @@
-// 离线冒烟：/tickets 注册 9 个工具、命令入口、repro skill 与写类 guard 生效。
+// 离线冒烟：/tickets 注册 10 个工具、命令入口、repro skill 与写类 guard 生效。
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { apply, __internals } from '../../src/tickets/index.js';
@@ -12,6 +12,7 @@ assert.equal(repro.invocation.userInvocable, true, '/repro 手势需要用户可
 assert.ok(repro.content.includes('ticket_task'), 'repro 应复用 ticket_task');
 assert.ok(repro.content.includes('flash_run'), 'repro 应复用 flash_run');
 assert.ok(repro.content.includes('ticket_bug_'), 'repro 应把 bug 判定推给 tickets');
+assert.ok(repro.content.includes('ticket_watch'), 'repro 应包含监控模式');
 console.log('ok  repro skill 覆盖工单 → 刷机 → 装客户程序');
 
 const skill = readBundledSkill();
@@ -92,8 +93,9 @@ assert.deepEqual(tools.map((t) => t.name).sort(), [
   'ticket_search',
   'ticket_sync',
   'ticket_task',
+  'ticket_watch',
 ]);
-console.log('ok  注册 9 个工单/bug 工具');
+console.log('ok  注册 10 个工单/bug/监控工具');
 
 for (const tool of tools) {
   assert.equal(tool.parameters.type, 'object');

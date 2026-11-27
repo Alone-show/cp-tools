@@ -142,14 +142,31 @@ export function commentFiles(activity) {
 export async function readTask({ client, id, maxComments = 50 }) {
   const raw = await client.task(id);
   const activities = await client.activities(id);
+  const { comments, timeline } = parseActivities(activities);
 
+  const kept = comments.slice(0, Math.max(0, Number(maxComments) || 50));
+  return {
+    task: raw,
+    comments: kept,
+    commentsTotal: comments.length,
+    timeline: timeline.slice(-50),
+    attachments: collectAttachments(activities),
+  };
+}
+
+/**
+ * 活动流 → 评论与时间线。评论保留 `_id`，监控侧用它判断「新增/编辑」。
+ * @returns {{comments: Array, timeline: Array}}
+ */
+export function parseActivities(activities) {
   const comments = [];
   const timeline = [];
-  for (const activity of activities) {
+  for (const activity of activities ?? []) {
     const author = activity?.creator?.name ?? '';
     const at = activity?.created ?? '';
     if (activity?.action === 'activity.comment') {
       comments.push({
+        id: String(activity?._id ?? ''),
         at,
         author,
         text: String(activity?.content?.comment ?? '').trim(),
@@ -160,15 +177,7 @@ export async function readTask({ client, id, maxComments = 50 }) {
     const line = describeActivity(activity);
     if (line !== '') timeline.push({ at, author, action: String(activity?.action ?? ''), text: line });
   }
-
-  const kept = comments.slice(0, Math.max(0, Number(maxComments) || 50));
-  return {
-    task: raw,
-    comments: kept,
-    commentsTotal: comments.length,
-    timeline: timeline.slice(-50),
-    attachments: collectAttachments(activities),
-  };
+  return { comments, timeline };
 }
 
 /** 非评论动作 → 一行中文（认不出来就跳过，不编造）。 */
