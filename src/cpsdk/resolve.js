@@ -138,10 +138,10 @@ export function parseLibverText(text) {
 export function versionVariants(version) {
   const norm = normalizeVersion(version);
   if (!norm) return [];
-  const out = [norm];
-  if (/\.0$/.test(norm) && norm.split('.').length > 3) out.push(norm.replace(/\.0$/, ''));
-  else out.push(`${norm}.0`);
-  return [...new Set(out)];
+  const parts = norm.split('.');
+  // 四段版本（2.0.5.9）只有一种写法；补零候选只对三段及以内有意义（2.0.5 ↔ 2.0.5.0）。
+  if (parts.length > 3) return /\.0$/.test(norm) ? [norm, norm.replace(/\.0$/, '')] : [norm];
+  return [norm, `${norm}.0`];
 }
 
 /**

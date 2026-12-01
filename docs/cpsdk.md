@@ -27,7 +27,14 @@
 - 代理：本机 `NODE_USE_ENV_PROXY=1` + `https_proxy=127.0.0.1:7897` 会让内网 Nexus 在 TLS 阶段被 reset；
   客户端用 `node:https` + `agent: false` 直连（同 `src/firmware/alist.js` 的处理）
 
-## 两个工具
+## 三个工具
+
+### `cpsdk_find`（主功能）
+
+- 入参：`getprop` / `versions` / `version`（+`components` / `component` / `suggest`）
+- 出参：`packages[]`（component / version / file / url / size / sha256 / verified）、`missing[]`、`mode`
+- 并行查索引定位，**不落盘**；`version` 模式扫描「哪些组件发布过这个版本」
+- 找不到时默认不给候选（省一次请求），`suggest: true` 才附上该组件现有版本
 
 ### `cpsdk_versions`
 
@@ -38,6 +45,7 @@
 
 ### `cpsdk_download`
 
+- 前提：用户要文件时才用；只是找包走 `cpsdk_find`
 - 入参：`getprop`（原文）/ `versions`（显式表）、`components`、`dir`、`withDeb`、`force`、`dryRun`
 - 流程：解析 → 归一 → 索引定位（无索引则 HEAD 兜底）→ 流式下载 → sha256 校验 → 写 `MANIFEST.txt`
 - 产物：`<组件>-v<版本>.tar.gz`；`withDeb` 时 `deb_arm64/*.deb`；同目录 `MANIFEST.txt`
@@ -88,3 +96,4 @@ JS
 - 不做刷机、U 盘包、固件查询：分别走 `/flash`、`/cpservice`、`/firmware`。
 - 不写 Nexus、不删制品、不执行 `dpkg -i`（装包由用户在设备侧做）。
 - 版本「是不是一套」只做提示（CI test-tools 文件名 + 最新版本），最终以设备 getprop 为准。
+- `version` 扫描只回答「这个版本号在哪些组件上发布过」，不能反推配套组合。

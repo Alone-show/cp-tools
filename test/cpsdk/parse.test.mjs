@@ -101,6 +101,7 @@ test('路径候选：v 前缀 + 补零变体，且去重有序', () => {
       '2.0.5.0/cpbase-2.0.5.0.tar.gz',
     ],
   );
+  assert.equal(assetCandidates('cpbase', '2.0.5.9').length, 2, '四段版本不再生成补零候选');
   assert.deepEqual(versionVariants('2.0.5.9.0'), ['2.0.5.9.0', '2.0.5.9']);
   assert.deepEqual(assetCandidates('bad/name', '2.0.5'), []);
   assert.equal(fileNameOf('/cpsdk/cpbase/v2.0.5.9/cpbase-v2.0.5.9.tar.gz'), 'cpbase-v2.0.5.9.tar.gz');

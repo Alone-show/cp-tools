@@ -14,7 +14,7 @@ assert.equal(skill.invocation.userInvocable, false, '命令入口的 skill 不�
 assert.equal(skill.source, 'runtime');
 assert.equal(skill.path, SKILL_FILE);
 assert.equal(skill.resourceBase.path, path.dirname(SKILL_FILE));
-assert.ok(skill.content.trimStart().startsWith('# CP SDK 版本查找与下载'), 'frontmatter 不应进入正文');
+assert.ok(skill.content.trimStart().startsWith('# CP SDK 按版本找包'), 'frontmatter 不应进入正文');
 assert.ok(skill.content.includes('/cpsdk'), '正文说明 /cpsdk 是显式入口');
 assert.ok(skill.content.includes('/flash') && skill.content.includes('/cpservice') && skill.content.includes('/firmware'));
 assert.ok(skill.content.includes('不要自动换版本'), 'skill 必须钉死「版本不存在不猜」');
@@ -49,8 +49,8 @@ const ctx = {
 
 apply(ctx);
 
-assert.equal(tools.length, 2, '应注册 cpsdk_versions / cpsdk_download 两个工具');
-assert.deepEqual(tools.map((item) => item.name).sort(), ['cpsdk_download', 'cpsdk_versions']);
+assert.equal(tools.length, 3, '应注册 cpsdk_find / cpsdk_versions / cpsdk_download 三个工具');
+assert.deepEqual(tools.map((item) => item.name).sort(), ['cpsdk_download', 'cpsdk_find', 'cpsdk_versions']);
 for (const tool of tools) {
   assert.equal(typeof tool.execute, 'function', `${tool.name}.execute`);
   assert.equal(typeof tool.__when, 'function', `${tool.name} 需要 skill 激活门`);
@@ -77,5 +77,14 @@ assert.deepEqual(Object.keys(download.parameters.properties).sort(), [
 ]);
 const versions = tools.find((item) => item.name === 'cpsdk_versions');
 assert.deepEqual(Object.keys(versions.parameters.properties).sort(), ['components', 'limit', 'refresh']);
+const find = tools.find((item) => item.name === 'cpsdk_find');
+assert.deepEqual(Object.keys(find.parameters.properties).sort(), [
+  'component',
+  'components',
+  'getprop',
+  'suggest',
+  'version',
+  'versions',
+]);
 
 console.log('ok  /cpsdk 注册契约');

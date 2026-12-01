@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 
-import { downloadTool, versionsTool } from '../../src/cpsdk/tools.js';
+import { downloadTool, findTool, versionsTool } from '../../src/cpsdk/tools.js';
 
 const GETPROP = `[persist.hw.cpbase.serv.libver]: [V2.0.5.9]
 [persist.hw.cpcomm.serv.libver]: [V2.0.5.7]
@@ -145,6 +145,57 @@ test('拒绝父目录穿越式文件名：只按制品 basename 落盘', async (
   assert.equal(path.dirname(result.files[0].path), dir);
   // 只取 basename，`..` 不会把文件写出目标目录
   assert.equal(result.files[0].path.startsWith(dir + path.sep), true);
+});
+
+test('find 主功能：getprop → 直接给出包直链，不落盘', async () => {
+  const dir = tmpDir();
+  const tool = findTool({ createClient: () => fakeClient() });
+  const result = await tool.execute({ getprop: GETPROP });
+  assert.equal(result.mode, 'getprop');
+  assert.equal(result.status, 'ok');
+  assert.equal(result.packages.length, 4);
+  for (const item of result.packages) {
+    assert.match(item.url, /\/cpsdk\//);
+    assert.equal(item.file, `${item.component}-v${item.version}.tar.gz`);
+    assert.equal(item.verified, true);
+    assert.ok(item.size > 0);
+  }
+  // find 不下文件：临时目录保持为空（这里没传 dir，默认目录也不该被创建）
+  assert.equal(fs.readdirSync(dir).length, 0);
+});
+
+test('find 支持只给版本号：扫描哪些组件有这个版本', async () => {
+  const tool = findTool({ createClient: () => fakeClient() });
+  const result = await tool.execute({ version: '2.0.5.9' });
+  assert.equal(result.mode, 'version-scan');
+  // 扫描成功即 ok：命中的给链接，没发布的列在 missing（不是失败）
+  assert.equal(result.status, 'ok');
+  assert.deepEqual(result.packages.map((item) => item.component).sort(), ['cpbase', 'cpmedia']);
+  assert.deepEqual(result.missing.map((item) => item.component).sort(), ['cpcomm', 'cputils']);
+  assert.ok(result.missing.every((item) => item.published === false));
+});
+
+test('find suggest:true 才带候选版本', async () => {
+  const tool = findTool({ createClient: () => fakeClient() });
+  const plain = await tool.execute({ version: '2.0.5.9' });
+  assert.ok(plain.missing.every((item) => item.available === undefined));
+  const suggest = await tool.execute({ version: '2.0.5.9', suggest: true });
+  assert.ok(suggest.missing.every((item) => Array.isArray(item.available) && item.available.length > 0));
+});
+
+test('find 支持 component + version 单组件查询', async () => {
+  const tool = findTool({ createClient: () => fakeClient() });
+  const result = await tool.execute({ component: 'cpmedia', version: 'V2.0.5.9' });
+  assert.equal(result.status, 'ok');
+  assert.deepEqual(result.packages.map((item) => item.component), ['cpmedia']);
+});
+
+test('find 版本不存在：not_found，不猜', async () => {
+  const tool = findTool({ createClient: () => fakeClient() });
+  const result = await tool.execute({ versions: { cpbase: '9.9.9' } });
+  assert.equal(result.status, 'not_found');
+  assert.equal(result.packages.length, 0);
+  assert.equal(result.missing[0].component, 'cpbase');
 });
 
 test('versions 工具：列版本 + 失败归因', async () => {

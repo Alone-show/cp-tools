@@ -10,7 +10,7 @@
 | U 盘升级 | `/cpservice` | RK 安卓 / T3 安卓 / RK Debian / T3 Linux 升级包生成与真机验证 |
 | 整机线刷 | `/flash` | 整机镜像覆盖烧写（RK / T3，安卓 / Debian / Buildroot），实时任务阶段、版本号验收；按明确刷机请求或订单链路触发 |
 | BPMS 订单需求 | `/bpms` · 模型加载 | BPMS（CPSales）登录、按「分区/字段名」读写订单需求表、备份与回滚 |
-| SDK 版本 | `/cpsdk` · 模型加载 | 设备 `getprop` 的 libver（cpbase / cpcomm / cpmedia / cputils）→ Nexus 制品 → 下载 tar.gz（可选抽 arm64 deb）+ sha256 校验 |
+| SDK 版本 | `/cpsdk` · 模型加载 | 设备 `getprop` 的 libver（cpbase / cpcomm / cpmedia / cputils）→ 快速找到对应版本的包（直链 / 体积 / sha256）；要文件时再下载 tar.gz（可选抽 arm64 deb） |
 
 七个子插件共用一次安装/升级，但在插件管理器里可以按 id 单独停用：
 `cp-docs`、`firmware-finder`、`cp-tickets`、`e9631service`、`cp-flash`、`cp-bpms`、`cp-sdk`。
@@ -167,16 +167,18 @@ BPMS（CPSales）登录与订单需求表编辑：登录、读记录、按字段
 [persist.hw.cputils.serv.libver]: [V2.0.5.4]
 ```
 
-命令 `/cpsdk` 把原始 `getprop | grep libver` 交给 `cpsdk_download`：解析组件与版本 → 在 Nexus
-（`nexus.cpinnov.run`，匿名聚合仓库 `cp-apps` / `static-public`）定位
-`cpsdk/<组件>/v<版本>/<组件>-v<版本>.tar.gz` → 流式下载到 `~/Downloads/cpsdk_<YYYYMMDD>/` →
-用索引里的 sha256 校验 → 写 `MANIFEST.txt`。重跑幂等（体积+sha 一致即跳过），`withDeb: true`
-再把 tarball 里的 arm64 deb 抽到 `deb_arm64/`。
+命令 `/cpsdk` 的主功能是**按版本找包**：把原始 `getprop | grep libver` 交给 `cpsdk_find`，
+解析组件与版本 → 在 Nexus（`nexus.cpinnov.run`，匿名聚合仓库 `cp-apps` / `static-public`）定位
+`cpsdk/<组件>/v<版本>/<组件>-v<版本>.tar.gz` → **直接返回文件名、直链、体积与 sha256**（并行查索引，
+通常 1 秒内，不落盘）。用户要文件时才调 `cpsdk_download` 流式下载到 `~/Downloads/cpsdk_<YYYYMMDD>/`、
+校验 sha256、写 `MANIFEST.txt`；重跑幂等，`withDeb: true` 再把 tarball 里的 arm64 deb 抽到 `deb_arm64/`。
 
-两个门控工具：
+三个门控工具：
 
+- `cpsdk_find`：**主功能**。`getprop` / `versions` / `version`（只给版本号时扫描哪些组件有这个版本），
+  支持 `component` 单组件与 `suggest` 候选；不下载。
+- `cpsdk_download`：找到并下载，支持 `dryRun` / `force` / `components` / `withDeb`。
 - `cpsdk_versions`：列某组件的已发布版本（新→旧）、最新版；缓存 1 小时。
-- `cpsdk_download`：`getprop` 或 `versions` 二选一，支持 `dryRun` / `force` / `components` / `withDeb`。
 
 版本不存在时只返回候选（`available`）并要求确认，**不自动换版本**；`updates` 只提示「有更新」，
 不代表建议升级。只读 Nexus：不刷机（`/flash`）、不出 U 盘包（`/cpservice`）、不查整机固件（`/firmware`）。
@@ -197,7 +199,7 @@ node scripts/live-smoke.mjs   # 在线冒烟；无凭据/断网时 SKIP
 
 ## 工具可见性（命令入口 + skill 激活门）
 
-`bpms_*` / `firmware_*` / `ticket_*` / `cp_docs` / `cp_docs_images` / `cpsdk_*` 这 21 个工具**不再常驻**在 tools 数组里。两条加载路径：
+`bpms_*` / `firmware_*` / `ticket_*` / `cp_docs` / `cp_docs_images` / `cpsdk_*` 这 22 个工具**不再常驻**在 tools 数组里。两条加载路径：
 
 1. **命令入口（推荐）**：`/firmware`、`/tickets`、`/bpms`、`/cpsdk` 会把 skill 正文作为一条
    `cp-tools-entry` 上下文注入，并立即激活本组工具——**本步**就能用，不额外多一轮。

@@ -334,7 +334,14 @@ export function createNexus(options = {}) {
    */
   async function asset(component, version) {
     const name = String(component ?? '').trim().toLowerCase();
-    const candidates = assetCandidates(name, String(version ?? '').trim());
+    const versionKey = String(version ?? '').trim();
+    const cacheKey = `asset:${name}:${versionKey}`;
+    const cached = loadCache().entries[cacheKey];
+    if (fresh(cached)) {
+      stats.cacheHits += 1;
+      return { ...cached.data, fromCache: true };
+    }
+    const candidates = assetCandidates(name, versionKey);
     if (candidates.length === 0) throw new NexusError('bad_version', `版本号不合法：${version}`);
     const tried = [];
 
@@ -358,14 +365,25 @@ export function createNexus(options = {}) {
         .find((item) => item && item.path === `/cpsdk/${name}/${candidate.dir}/${candidate.file}`);
       if (hit) {
         const repo = repos.includes(hit.repository) ? hit.repository : repos[0];
-        return { status: 'ok', ...hit, repository: repo, source: hit.repository, url: `${base}/repository/${repo}${hit.path}`, tried };
+        const found = {
+          status: 'ok',
+          ...hit,
+          repository: repo,
+          source: hit.repository,
+          url: `${base}/repository/${repo}${hit.path}`,
+          tried,
+        };
+        loadCache().entries[cacheKey] = { at: Date.now(), data: found };
+        saveCache();
+        return found;
       }
       tried.push(`index:${candidate.dir}`);
     }
 
     // 2) HEAD 兜底：索引还没收录时仍能下载（此时没有官方 sha256）
+    //    只探第一个候选（v<版本>），避免为不存在的版本打满 4×2 个 HEAD。
     for (const repo of repos) {
-      for (const candidate of candidates) {
+      for (const candidate of candidates.slice(0, 1)) {
         const assetPath = `/cpsdk/${name}/${candidate.dir}/${candidate.file}`;
         const url = `${base}/repository/${repo}${assetPath}`;
         let response;
@@ -380,7 +398,7 @@ export function createNexus(options = {}) {
         if (response.status === 401 || response.status === 403) continue;
         if (response.status !== 200) continue;
         const size = Number(response.headers?.['content-length'] ?? 0) || undefined;
-        return {
+        const found = {
           status: 'ok',
           component: name,
           version: candidate.version,
@@ -392,6 +410,9 @@ export function createNexus(options = {}) {
           sha256: undefined,
           tried,
         };
+        loadCache().entries[cacheKey] = { at: Date.now(), data: found };
+        saveCache();
+        return found;
       }
     }
 
