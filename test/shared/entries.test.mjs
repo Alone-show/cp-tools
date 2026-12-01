@@ -13,6 +13,7 @@ const SKILLS = [
   ['cpservice', 'src/cpservice/skills/cpservice/SKILL.md'],
   ['flash', 'src/flash/skills/flash/SKILL.md'],
   ['bpms', 'src/bpms/skills/bpms/SKILL.md'],
+  ['cpsdk', 'src/cpsdk/skills/cpsdk/SKILL.md'],
 ];
 
 function frontmatter(file) {

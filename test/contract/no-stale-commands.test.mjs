@@ -31,10 +31,10 @@ test('源码不再提示不存在的 /firmware sync 或 /firmware login', () => 
   assert.deepEqual(hits, [], `sync/login 应指向 /tickets，发现：${hits.join('、')}`);
 });
 
-test('包描述覆盖六个子插件（含 /tickets）', () => {
+test('包描述覆盖七个子插件（含 /cpsdk）', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.match(pkg.description, /六个/, `package.description 的子插件数量不对：${pkg.description}`);
-  for (const command of ['/cp-docs', '/firmware', '/tickets', '/cpservice', '/flash', '/bpms']) {
+  assert.match(pkg.description, /七个/, `package.description 的子插件数量不对：${pkg.description}`);
+  for (const command of ['/cp-docs', '/firmware', '/tickets', '/cpservice', '/flash', '/bpms', '/cpsdk']) {
     assert.ok(pkg.description.includes(command), `package.description 缺 ${command}`);
   }
 });

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "SDK 版本查找",
+    "description": "自然语言或 /cpsdk 触发：把设备 getprop 的 libver（cpbase / cpcomm / cpmedia / cputils）对应到 Nexus 上的 SDK 制品，按版本下载 tar.gz 并做 sha256 校验。只做 SDK 查找与下载；刷机 /flash、U 盘包 /cpservice、整机固件 /firmware。"
+  }
+}

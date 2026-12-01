@@ -1,6 +1,6 @@
 # cp-tools（从平定制工具集）
 
-一个 DSH bundle，六个可独立开关的子插件：
+一个 DSH bundle，七个可独立开关的子插件：
 
 | 子插件 | 入口 | 能力 |
 |---|---|---|
@@ -10,9 +10,10 @@
 | U 盘升级 | `/cpservice` | RK 安卓 / T3 安卓 / RK Debian / T3 Linux 升级包生成与真机验证 |
 | 整机线刷 | `/flash` | 整机镜像覆盖烧写（RK / T3，安卓 / Debian / Buildroot），实时任务阶段、版本号验收；按明确刷机请求或订单链路触发 |
 | BPMS 订单需求 | `/bpms` · 模型加载 | BPMS（CPSales）登录、按「分区/字段名」读写订单需求表、备份与回滚 |
+| SDK 版本 | `/cpsdk` · 模型加载 | 设备 `getprop` 的 libver（cpbase / cpcomm / cpmedia / cputils）→ Nexus 制品 → 下载 tar.gz（可选抽 arm64 deb）+ sha256 校验 |
 
-六个子插件共用一次安装/升级，但在插件管理器里可以按 id 单独停用：
-`cp-docs`、`firmware-finder`、`cp-tickets`、`e9631service`、`cp-flash`、`cp-bpms`。
+七个子插件共用一次安装/升级，但在插件管理器里可以按 id 单独停用：
+`cp-docs`、`firmware-finder`、`cp-tickets`、`e9631service`、`cp-flash`、`cp-bpms`、`cp-sdk`。
 
 另有一行 `cp-tools-web`（模块名就是包名 `@local/cp-tools`）：它不注册任何能力，只作为包根载体，
 让 DSH 的 `client-modules` 能发现本包的 `./client`（浏览器端的 BPMS 配置页）。
@@ -156,10 +157,34 @@ BPMS（CPSales）登录与订单需求表编辑：登录、读记录、按字段
 出包或把资源增量合进已有包（`assets/merge-package.sh`）并真机验证 → **用户确认** → `/bpms` 上传并
 替换「预装软件文件上传」。订单状态不是 `0 暂存` 时只出包、不上传。
 
+### `/cpsdk`
+
+```text
+/cpsdk （直接粘 getprop 输出）
+[persist.hw.cpbase.serv.libver]: [V2.0.5.9]
+[persist.hw.cpcomm.serv.libver]: [V2.0.5.7]
+[persist.hw.cpmedia.serv.libver]: [V2.0.5.9]
+[persist.hw.cputils.serv.libver]: [V2.0.5.4]
+```
+
+命令 `/cpsdk` 把原始 `getprop | grep libver` 交给 `cpsdk_download`：解析组件与版本 → 在 Nexus
+（`nexus.cpinnov.run`，匿名聚合仓库 `cp-apps` / `static-public`）定位
+`cpsdk/<组件>/v<版本>/<组件>-v<版本>.tar.gz` → 流式下载到 `~/Downloads/cpsdk_<YYYYMMDD>/` →
+用索引里的 sha256 校验 → 写 `MANIFEST.txt`。重跑幂等（体积+sha 一致即跳过），`withDeb: true`
+再把 tarball 里的 arm64 deb 抽到 `deb_arm64/`。
+
+两个门控工具：
+
+- `cpsdk_versions`：列某组件的已发布版本（新→旧）、最新版；缓存 1 小时。
+- `cpsdk_download`：`getprop` 或 `versions` 二选一，支持 `dryRun` / `force` / `components` / `withDeb`。
+
+版本不存在时只返回候选（`available`）并要求确认，**不自动换版本**；`updates` 只提示「有更新」，
+不代表建议升级。只读 Nexus：不刷机（`/flash`）、不出 U 盘包（`/cpservice`）、不查整机固件（`/firmware`）。
+
 ## 固定流程脚本
 
 ```bash
-npm test                 # 全部离线测试（docs + firmware + tickets + cpservice + flash + bpms + shared/contract）
+npm test                 # 全部离线测试（docs + firmware + tickets + cpservice + flash + bpms + cpsdk + shared/contract）
 npm run check            # 包清单校验：exports / patch / locale / icon / skill / vendor / files
 npm run import:docs      # work/cpdoc/ai-readable → .cpdocs
 npm run login            # Teambition 登录/刷新凭据
@@ -172,9 +197,9 @@ node scripts/live-smoke.mjs   # 在线冒烟；无凭据/断网时 SKIP
 
 ## 工具可见性（命令入口 + skill 激活门）
 
-`bpms_*` / `firmware_*` / `ticket_*` / `cp_docs` / `cp_docs_images` 这 19 个工具**不再常驻**在 tools 数组里。两条加载路径：
+`bpms_*` / `firmware_*` / `ticket_*` / `cp_docs` / `cp_docs_images` / `cpsdk_*` 这 21 个工具**不再常驻**在 tools 数组里。两条加载路径：
 
-1. **命令入口（推荐）**：`/firmware`、`/tickets`、`/bpms` 会把 skill 正文作为一条
+1. **命令入口（推荐）**：`/firmware`、`/tickets`、`/bpms`、`/cpsdk` 会把 skill 正文作为一条
    `cp-tools-entry` 上下文注入，并立即激活本组工具——**本步**就能用，不额外多一轮。
    `/cp-docs` 是另一条路：直接读 `.cpdocs` 把整包资料作为折叠上下文给出，不依赖工具。
 2. **模型自助**：模型调用 `skill` 工具成功加载对应 skill 之后，工具从**下一步**起可见（官方
@@ -186,7 +211,7 @@ node scripts/live-smoke.mjs   # 在线冒烟；无凭据/断网时 SKIP
 
 由此带来的口径变化：
 
-- 四个带工具的子插件都注册了同名命令；SKILL.md 保持 `user-invocable: false`，避免命令 + 手势双入口。
+- 五个带工具的子插件都注册了同名命令；SKILL.md 保持 `user-invocable: false`，避免命令 + 手势双入口。
 - **写类分级**：`bpms_update(apply:true)`、`bpms_upload`、`ticket_sync`、`ticket_bug_sync`
   要求本会话经 `/<entry>` 命令进入（`ctx.tools.guard` 在分发前拒绝）；读类与 dry-run 不受影响。
 - 每个工具的 description 前置一句 `【<skill> 技能】…` 的作用边界，写明只读/只写、前置条件与禁止项。
@@ -203,8 +228,9 @@ node scripts/live-smoke.mjs   # 在线冒烟；无凭据/断网时 SKIP
 | docs | `.cpdocs` | `DSH_CPDOCS_DIR` |
 | firmware / tickets | `.tbfw` / `.fixfinder` | `DSH_TBFW_DIR` / `DSH_FIRMWARE_DIR` / `DSH_FIXFINDER_DIR` |
 | tickets 监控 | `~/.dsh/cp-tools/watch/`（`DSH_HOME`） | `DSH_HOME` |
+| cpsdk | 下载到 `~/Downloads/cpsdk_<YYYYMMDD>/`；版本缓存 `~/.dsh/cp-tools/cache/` | `DSH_CPSDK_DOWNLOAD_DIR` / `DSH_NEXUS_BASE` / `DSH_NEXUS_REPOS` / `DSH_NEXUS_USER` + `DSH_NEXUS_PASSWORD` / `DSH_CPSDK_TTL_MS` |
 
-`DSH_FIRMWARE_NO_PROBE=1` 关闭 TB 实时探测；`DSH_ALIST_DISABLE=1` 关闭 alist；
+`DSH_FIRMWARE_NO_PROBE=1` 关闭 TB 实时探测；`DSH_ALIST_DISABLE=1` 关闭 alist；`DSH_NEXUS_BASE` 改 Nexus 地址；
 `DSH_ALIST_TTL_MS` 控制 alist 目录缓存。
 
 ## 结构
@@ -218,8 +244,9 @@ src/tickets/      /tickets 子插件（工单 + 历史 bug）+ skill
 src/cpservice/    /cpservice 子插件 + skill + references/assets/vendor
 src/flash/        /flash 子插件 + 线刷 skill（SOP + flash.sh + tools）
 src/bpms/         /bpms 子插件 + BPMS 登录/编辑工具 + skill
+src/cpsdk/        /cpsdk 子插件 + Nexus 客户端/解析/下载 + skill
 scripts/          固定流程脚本
-test/             docs / firmware / tickets / cpservice / flash / bpms / shared / contract
+test/             docs / firmware / tickets / cpservice / flash / bpms / cpsdk / shared / contract
 docs/             合并审查与各子插件的详细说明（不随包发布）
 ```
 

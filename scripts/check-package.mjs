@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 安装前/发布前的包清单校验：exports → 文件、bundle patch 六行、locale/icon、
+ * 安装前/发布前的包清单校验：exports → 文件、bundle patch 七行、locale/icon、
  * skill、vendor、files 覆盖、禁止进入包内的产物。
  *
  *   node scripts/check-package.mjs
@@ -55,6 +55,7 @@ if (!fs.existsSync(patchFile)) {
     ['e9631service', '@local/cp-tools/cpservice'],
     ['cp-flash', '@local/cp-tools/flash'],
     ['cp-bpms', '@local/cp-tools/bpms'],
+    ['cp-sdk', '@local/cp-tools/cpsdk'],
   ];
   for (const [id, name] of expected) {
     if (!new RegExp(`id:\\s*${id}\\b`).test(patch)) fail(`patch 缺 id: ${id}`);
@@ -102,6 +103,7 @@ const subplugins = [
   { key: 'cpservice', mod: 'src/cpservice/index.js', locale: 'locale/cpservice', icon: 'icons/cpservice.svg' },
   { key: 'flash', mod: 'src/flash/index.js', locale: 'locale/flash', icon: 'icons/flash.svg' },
   { key: 'bpms', mod: 'src/bpms/index.js', locale: 'locale/bpms', icon: 'icons/bpms.svg' },
+  { key: 'cpsdk', mod: 'src/cpsdk/index.js', locale: 'locale/cpsdk', icon: 'icons/cpsdk.svg' },
 ];
 for (const sub of subplugins) {
   if (!fs.existsSync(path.join(ROOT, sub.mod))) fail(`${sub.key}: 缺模块 ${sub.mod}`);
@@ -154,6 +156,7 @@ const skills = [
   ['cpservice', 'src/cpservice/skills/cpservice/SKILL.md'],
   ['flash', 'src/flash/skills/flash/SKILL.md'],
   ['bpms', 'src/bpms/skills/bpms/SKILL.md'],
+  ['cpsdk', 'src/cpsdk/skills/cpsdk/SKILL.md'],
 ];
 const skillMeta = new Map();
 for (const [name, file] of skills) {

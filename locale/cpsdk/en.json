@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "SDK Finder",
+    "description": "Ask in natural language or type /cpsdk to map device libver values (cpbase / cpcomm / cpmedia / cputils) to SDK artifacts on Nexus, download the matching tar.gz and verify sha256. SDK lookup and download only; flashing is /flash, USB packages /cpservice, firmware /firmware."
+  }
+}

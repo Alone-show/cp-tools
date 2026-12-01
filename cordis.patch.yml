@@ -1,8 +1,8 @@
-# @local/cp-tools — 一个 bundle，六个可独立开关的 CP 子插件。
+# @local/cp-tools — 一个 bundle，七个可独立开关的 CP 子插件。
 #
 # 每行都是一个独立的 Cordis 插件，plugin_manager 可按 id 单独 disable；
 # 第一行是包根载体（cp-tools-web）：client-modules 只认「模块名 = 包名」的行。
-# 六行共用本包的安装/升级单元，但命令、工具、skill 仍按子插件各自注册。
+# 七行共用本包的安装/升级单元，但命令、工具、skill 仍按子插件各自注册。
 - insert:
     - id: cp-tools-web
       name: '@local/cp-tools'
@@ -18,3 +18,5 @@
       name: '@local/cp-tools/flash'
     - id: cp-bpms
       name: '@local/cp-tools/bpms'
+    - id: cp-sdk
+      name: '@local/cp-tools/cpsdk'

@@ -11,7 +11,7 @@
 import crypto from 'node:crypto';
 
 /** 命令入口清单；`check-package` 与文档校验共用这一份。 */
-export const ENTRY_COMMANDS = ['firmware', 'tickets', 'bpms'];
+export const ENTRY_COMMANDS = ['firmware', 'tickets', 'bpms', 'cpsdk'];
 
 /** 客户端折叠卡片的摘要上限，对齐 DSH 的 boundContextSummary（120 字符、单行）。 */
 const SUMMARY_MAX = 120;

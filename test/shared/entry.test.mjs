@@ -33,7 +33,7 @@ function fakeGate() {
 }
 
 test('命令入口清单与文档口径一致', () => {
-  assert.deepEqual([...ENTRY_COMMANDS].sort(), ['bpms', 'firmware', 'tickets']);
+  assert.deepEqual([...ENTRY_COMMANDS].sort(), ['bpms', 'cpsdk', 'firmware', 'tickets']);
 });
 
 test('handler 注入 skill 正文 + 用户请求，并激活本步可见', async () => {

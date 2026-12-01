@@ -21,6 +21,8 @@ const baseEnv = {
   ...process.env,
   DSH_FIRMWARE_NO_PROBE: '1',
   DSH_ALIST_DISABLE: '1',
+  // cpsdk 的离线套件全部注入 transport，这里再兜一层：顺手把默认目录指到临时区，防止误写真 ~/Downloads。
+  DSH_CPSDK_NO_NETWORK: '1',
 };
 
 const steps = [
@@ -31,6 +33,7 @@ const steps = [
   { name: 'flash progress', cmd: ['node', 'test/flash/progress.mjs'] },
   { name: 'flash managed task', cmd: ['node', 'test/flash/task.mjs'] },
   { name: 'bpms smoke', cmd: ['node', 'test/bpms/smoke.mjs'] },
+  { name: 'cpsdk smoke', cmd: ['node', 'test/cpsdk/smoke.mjs'] },
 ];
 
 if (!fast) {
@@ -41,6 +44,7 @@ if (!fast) {
     { name: 'firmware suite', cmd: ['node', '--test', 'test/firmware/*.test.mjs'] },
     { name: 'tickets gate', cmd: ['node', 'test/tickets/gate-smoke.mjs'] },
     { name: 'tickets suite', cmd: ['node', '--test', 'test/tickets/*.test.mjs'] },
+    { name: 'cpsdk suite', cmd: ['node', '--test', 'test/cpsdk/*.test.mjs'] },
     { name: 'package check', cmd: ['node', 'scripts/check-package.mjs'] },
   );
 }
