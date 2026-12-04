@@ -7,8 +7,11 @@
 #
 # 原理：CpService 靠 StorageManager 卷枚举找盘根，普通目录/假挂载都不算卷；
 #      `sm set-virtual-disk true` + `sm partition ... public` 会挂出一个真实公共卷（约 512 MB）。
-# 注意：`sm partition` 会格式化该虚拟盘；重启后不一定自动挂回，先 status 再看。
-#      teardown 会先删卷根 `CpService.xml`——留着它（尤其带 install + cmd reboot）会变成每次开机都重启。
+# 注意：`sm partition` 会格式化该虚拟盘。
+#      `set-virtual-disk` 是持久开关——重启后卷会自动挂回，与物理盘无关。
+#      所以 teardown 必须在「重启/收工前」做，不能等验完：
+#      teardown = 删卷根 `CpService.xml` + 卸卷 + 删 `/data/media/virtual_disk`；
+#      不做就直接重启，卷根 xml（尤其带 install + cmd reboot）会让每次开机都重跑 → 无限重启。
 set -e
 
 ADB=${ADB:-adb}
@@ -53,6 +56,7 @@ case "${1:-status}" in
     done
     [ -n "$V" ] || { echo "卷没挂上来，检查：adb shell sm list-volumes all"; exit 1; }
     echo "OK: /storage/$V（$(vol_id)）"
+    echo "⚠ 重启/收工前必须 teardown：卷在 /data 里，重启会自动挂回，不 teardown = 重启循环"
     echo "下一步："
     echo "  adb push <包目录>/. /storage/$V/"
     echo "  adb shell 'am broadcast -a android.intent.action.MEDIA_MOUNTED -d file:///storage/$V'"
@@ -83,7 +87,18 @@ case "${1:-status}" in
     else
       echo "⚠ /storage/emulated/0 不可用：手工执行 adb shell 'sm mount emulated\\;0'（或重启）"
     fi
-    echo "已清理；剩余卷："
+    echo "--- 复查三查（缺一不可）"
+    if sh_ 'ls /storage/*/CpService.xml 2>/dev/null | grep -q .' 2>/dev/null; then
+      echo "  ✗ 卷根还有 CpService.xml（重启会再执行）"
+    else
+      echo "  ✓ 卷根无 CpService.xml"
+    fi
+    if sh_ 'test -e /data/media/virtual_disk' 2>/dev/null; then
+      echo "  ✗ /data/media/virtual_disk 仍在（重启会挂回）"
+    else
+      echo "  ✓ 虚拟盘镜像已删"
+    fi
+    echo "  剩余卷（应无 public）："
     volumes
     ;;
   *)

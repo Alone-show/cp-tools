@@ -256,7 +256,7 @@ fi
 
 line; echo "8) 收尾提示"
 echo "  RK: rm -f /storage/*/CpService.xml; rm -rf /data/local/tmp/usbroot /data/local/tmp/probe_*; setprop persist.cps.xml.run.time 0"
-echo "  RK: ./rk-virtual-disk.sh teardown（用过虚拟盘才需要）"
+echo "  RK: ./rk-virtual-disk.sh teardown（用过虚拟盘必做；不 teardown 重启后卷自动挂回 → 重启循环）"
 echo "  T3: rm -rf \"/storage/udisk(id=TEST)\" /data/local/tmp/usbroot; rm -f /data/local/tmp/no_reboot"
 echo "  Debian: pkill -x silentInstaller; rm -rf /media/usb_disk /mnt/installUsb /run/auto_unattended_installation.sh /run/silentInstaller"
 echo "  T3 Linux: rm -rf /mnt/usb/sda1; rm -f /data/cp-unattended/probe*; 真盘挂载时不要删 /mnt/usb/sda1"

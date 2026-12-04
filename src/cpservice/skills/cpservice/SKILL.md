@@ -17,10 +17,12 @@ description: 生成并验证 CP 的 U 盘升级包（静默安装 / 换 bootlogo
 |---|---|---|
 | RK Debian 手动 | `assets/debian-trigger.sh manual <包目录>` | `debian-trigger.sh evidence`；`verify.sh --debian /var/log/lw_install.log <pkg…>` |
 | RK Debian 自动 | `assets/debian-trigger.sh udev <包目录>` | 同上 + `shot`；`cleanup` |
-| RK 安卓 | `assets/rk-virtual-disk.sh setup`（无真盘）+ 触发 | `verify.sh --rk <log> <pkg…>` |
-| T3 安卓 | `assets/trigger.sh` | `verify.sh --t3 <log> <pkg…>` |
+| RK 安卓 | `assets/rk-virtual-disk.sh setup`（无真盘）+ 触发 | `verify.sh --rk <log> <pkg…>`；`teardown`（**重启前必做**） |
+| T3 安卓 | `assets/trigger.sh` | `verify.sh --t3 <log> <pkg…>`；`rm -rf "/storage/udisk(id=TEST)"`（**重启前**） |
 | T3 Linux | `assets/t3linux-trigger.sh bootcheck` + `stage <包目录>` + `run`（或 `stdin-run`） | `verify.sh --t3linux /data/cp-unattended/<pkg>.log` |
 | 整机线刷 | **不在这里**：用户输入 `/flash` 显式触发（会清数据、只比版本号） | — |
+
+安卓（RK / T3）触发整包前先跑一次 `assets/otg-peripheral/install.sh`（幂等）：开机强制 OTG=device，重启/刷机后 adb 自己回线，不用现场手切 DEVICE。见 §7.1。
 
 **0.2 时间预算**：Android 一轮 ~2 min；Debian 一轮 ~3 min（安装 ~130 s + 重启 ~32 s）；T3 Linux 一轮 ~2 min（脚本 + 取证，含重启 ~3 min）；整机线刷（用户 `/flash`）一轮 10–25 min（整盘写入 + 首次开机）。超了就是走弯路。**不要为取证重复跑整包**；日志没留按 §7.8-5 反查。
 
@@ -28,7 +30,7 @@ description: 生成并验证 CP 的 U 盘升级包（静默安装 / 换 bootlogo
 
 - **先验证再出包**：待合入的设备端动作（`setprop`、命令、脚本）先在真机逐条跑通，记下命令 / `rc` / 回读；验证记录落盘后才打包，禁止「先出包、再拿包验证」。
 - **合包按来源包形态**：来源包的 xml 动作原样搬（动作、顺序、参数不改写，不搬进 shell 脚本、不自造回读/重试/汇总）；必须增删动作时单列差异 + 理由，先征得同意再改。
-- **安卓重启/刷机后按回线情况提示切 OTG**：见 §7.3（超时才提示，不写报告）。
+- **安卓验证/刷机前先装 OTG 守护**：`assets/otg-peripheral/install.sh`（§7.1），装好后重启 adb 自己回线；没装或装失败才走 §7.3 的手切 DEVICE（超时才提示，不写报告）。
 - 一轮验证只回答「包内交付物是否按期望工作」；出现失败先记录证据，**不追根因、不杀/重启业务进程、不反复跑同一崩溃二进制**。根因分析是另一个请求。
 - 单次只跑一轮整包；进程是否常驻用 0/15/60 s 采样判断，不靠一次 `ps` 或重启应用后的瞬时结果。
 - 服务模式包（如 T3 Linux 用 `/data/app.sh` 替换 Launcher）按包内约定进程判可用性，**不把 Launcher/MDM 缺失一律判失败**；报告写清是桌面包还是服务模式包。
@@ -192,6 +194,16 @@ dpkg-deb -I pkg/**/*.deb; unzip -p a.zip '*/x.tar' | md5sum              # 多�
 
 ### 7.1 前置
 
+安卓先装 OTG 守护（一次性、幂等）——安卓默认 OTG=Host，装完后每次开机自己写 device 节点，重启/刷机后 adb 自动回线：
+
+```bash
+./assets/otg-peripheral/install.sh --status   # 已装？看 otg node / 钩子 / 守护
+./assets/otg-peripheral/install.sh            # 装；/system 不可写（verity）时自动跳过钩子
+./assets/otg-peripheral/install.sh --reboot   # 顺带自证：重启后 adb 应自己回来
+```
+
+节点自动探测：T3 `otg_role`（`usb_device`）→ RK `otg_mode`（`otg`）。写节点会让 USB 重新枚举，安装当下 adb 可能短暂掉线。
+
 ```bash
 adb shell 'uptime; date'                                                  # 基线；无电池 RTC 从 1970/2022 起算
 adb shell 'cat /etc/os-release | head -3; dpkg -l unattendedinstallationtools | tail -1; cat /sys/devices/platform/fe8a0000.usb2-phy/otg_mode'
@@ -209,10 +221,12 @@ adb shell 'grep -E "mmcblk0p1| /data " /proc/mounts; ls -l /data/app.sh 2>/dev/n
 - Debian：模拟挂载跑（adb 不掉）见 SKILL §7.7；含 `reboot` 的包提前和用户约好 OTG/重启。
 - T3 Linux：先 `bootcheck` 看启动链/`/data`/`can0`；假挂载 `/mnt/usb/sda1` 跑探针见 §7.9；GUI 触发人工；含 `reboot` 提前约时间（U 盘占 Host、adb 会掉）。
 - RK 触发后 3–4 s 删卷根 `CpService.xml`（先解析后执行，还避免重启循环）；要屏蔽 reboot 用 `NO_REBOOT=1` 或 PATH 影子 `reboot` 并写明。
+- RK 用 `sm` 虚拟卷的：**重启前必须 `teardown`**。卷是 `/data/media/virtual_disk` 里的镜像、开关是持久属性，重启会自己挂回来，拔物理盘无效——没 teardown 就直接重启，等于把卷根 xml 留给下一次开机执行。
+- 安卓通用（RK / T3）：**触发源必须在重启前清掉**——留着的 `CpService.xml` / `E9631Service.xml` + 包内 `reboot`，重启后重新枚举卷或再收一次 `MEDIA_MOUNTED` 就会再跑一遍。T3 真盘拔盘即断；假挂载 `/storage/udisk(id=TEST)` 是设备里的目录、不在盘上，拔盘无效，要 `rm -rf`。
 
 ### 7.3 重启与 OTG（唯一权威）
 
-**通用规则：安卓默认 OTG Host。** RK 安卓、T3 安卓都一样——**刷机（线刷 / U 盘整包）或重启后 OTG 口是 Host，adb 不会自己回来；不是刷坏，也不是升级失败**。处理只有一步：在设备上把 OTG 切到 DEVICE（T3 安卓切完 `cat /sys/devices/soc.0/usbc0.2/otg_role` 应读回 `usb_device`），再 `timeout 120 adb wait-for-device` + 轮询 `lsusb | grep -iE '2207|1f3a'` 等回线。判成败看安装时间 / 落点 md5 / `uptime` 归零，不看 adb 是否秒回。
+**通用规则：安卓默认 OTG Host。** RK 安卓、T3 安卓都一样——**刷机（线刷 / U 盘整包）或重启后 OTG 口是 Host，adb 不会自己回来；不是刷坏，也不是升级失败**。处理只有一步：在设备上把 OTG 切到 DEVICE（T3 安卓切完 `cat /sys/devices/soc.0/usbc0.2/otg_role` 应读回 `usb_device`），再 `timeout 120 adb wait-for-device` + 轮询 `lsusb | grep -iE '2207|1f3a'` 等回线。判成败看安装时间 / 落点 md5 / `uptime` 归零，不看 adb 是否秒回。装过 OTG 守护（§7.1）的机器重启后应自动回线；超时先 `install.sh --status` 看 `otg node` 与钩子，确认守护确实在跑，再按本节提示切 DEVICE。
 
 1. **提示时机：等回线，超时才提示。** `reboot` / 刷写发出后**不预先提示**，先按超时等 adb；**只有超时仍未回线、且 `lsusb` 上看不到 loader/FEL（`2207`/`1f3a`）时**，才在对话里提示「在设备上切 OTG 到 DEVICE」，然后继续等。用 harness 的普通消息提示即可（不加自定义按钮/浮层），**不写进报告**；`adb` 掉线不等于失败。下载模式期间（正在刷 / 正在进 loader）不提示。
 2. Debian：切 host 读盘同样会掉 adb；实测 `otg_mode=otg` 重启后 adb 常能自己回来，仍要复核 `uptime`。
@@ -302,6 +316,7 @@ adb shell 'rm -rf /mnt/usb/sda1; rm -f /data/cp-unattended/probe*'   # T3 Linux 
 | `assets/debian-setup-template.sh` / `assets/debian-entry-template.sh` | Debian 主脚本（bash + `:uisum`）/ 手动入口（sh） |
 | `assets/cpservice-setup-template.sh` / `assets/setup-template.sh` | Android 设备端脚本骨架（RK / T3） |
 | `assets/t3linux-setup-template.sh` / `assets/t3linux-trigger.sh` | T3 Linux 盘根脚本骨架 / 触发与取证（bootcheck / stage / run / stdin-run / probe / evidence / cleanup） |
+| `assets/otg-peripheral/` | 安卓验证前置：开机强制 OTG=device（`install.sh` 装/卸/查 + `50_usb_otg_peripheral.sh` 守护），RK/T3 通用 |
 | `assets/probe-cpservice.xml` / `assets/probe-collect.sh` / `assets/probe.xml` / `assets/trigger.sh` / `assets/rk-virtual-disk.sh` | 探针与触发（RK 虚拟盘 / T3 假挂载） |
 | `assets/add-icon-device.sh` / `assets/verify-report.md` / `assets/update-mdm-wifi.sh` | 桌面图标 / 报告模板 / T3 安卓 MDM+WiFi（脚本里的 `APK_LIST`/`FW_LIST` 按单改） |
 | `vendor/` | 现成二进制（按平台取，别整目录搬）：`MDM` = **T3 Buildroot** 的 `/mdm/MDM`；`VanCoreT3-*.apk` = 安卓 MDM；`fw_cyw43438.bin`+`nvram_cyw43438.txt` = T3 WiFi 固件对。md5 与用法见 `vendor/README.md` |
@@ -317,6 +332,8 @@ adb shell 'rm -rf /mnt/usb/sda1; rm -f /data/cp-unattended/probe*'   # T3 Linux 
 - **RK 安卓默认不写 `/system`**（动态分区 + verity）：客户坚持就说明风险，改 overlay 或单独走 `adb remount`。
 - **RK 安卓假挂载无效**：没真盘先用 `assets/rk-virtual-disk.sh` 造虚拟盘，再不行退回脚本级验证并标注。
 - **验完立刻清卷根 xml**：带 `install`+`reboot` 的 xml 留在会自动挂载的卷上 → 每次开机都重启。
+- **虚拟卷不 teardown = 无限重启**：`sm` 卷是 `/data/media/virtual_disk` 镜像，重启后自动挂回，**拔物理盘无效**（盘上根本没这个卷）。收尾三查：`ls /storage/*/CpService.xml` 空、`sm list-volumes all` 无 `public` 卷、`ls -l /data/media/virtual_disk` 不存在。
+- **T3 安卓同一条规则**：真盘不拔 → 重启重新挂载再执行；假挂载 `/storage/udisk(id=TEST)` 不在盘上、拔盘无效、下次广播就复跑；`sm` 虚拟卷同 RK。收尾：拔盘或 `rm -rf "/storage/udisk(id=TEST)"`，并删 `/data/local/tmp/no_reboot`（不删以后所有包都不重启）。
 - **Debian 没有 xml/动作**：别把 `install`/`copy`/`logo` 套过来；rootfs 可写也不等于随便写（备份 + 幂等 + 可回滚），`/oem` 只读。
 - **Debian 两种方式可能同时触发**：包必须 `flock` + 幂等；手动方式依赖 GUI，工具没开插盘无反应；脚本返回即卸载盘根。
 - **Debian 默认不自重启**：脚本 `reboot` + 盘不拔 → 再触发 → 重启循环；必须重启就写标记。

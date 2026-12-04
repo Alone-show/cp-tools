@@ -197,6 +197,8 @@ adb exec-out 'dd if=/dev/block/by-name/logo 2>/dev/null' | head -c "$(stat -c %s
 
 ### 7.1 认设备 / 工具
 
+验证前先 `../assets/otg-peripheral/install.sh`（SKILL §7.1）：开机强制 OTG=device，重启后 adb 自己回来。RK 上 `/system` 常被 verity/动态分区挡住，钩子会跳过，靠 `/data/bootsh` + `persist.sys.usb.otgmode`；`install.sh --status` 的 `otg node` 一行能看出探到哪个节点。
+
 ```bash
 adb devices -l && adb shell id
 adb shell 'getprop ro.board.platform; getprop ro.build.version.sdk; getprop ro.build.cp.version'
@@ -214,16 +216,24 @@ adb shell 'for c in awk sed grep md5sum sqlite3 dd; do printf "%s=" $c; command 
 adb push ./<包目录>/. /storage/XXXX-XXXX/          # 实测 ≈15 s / 314 MB
 adb shell 'am broadcast -a android.intent.action.MEDIA_MOUNTED -d file:///storage/XXXX-XXXX'
 sleep 4 && adb shell 'rm -f /storage/XXXX-XXXX/CpService.xml'   # 见下「删 xml 时机」
-# 验完：./assets/rk-virtual-disk.sh teardown
+./assets/rk-virtual-disk.sh teardown              # 重启/收工前必做，见下「虚拟卷红线」
 ```
 
 - 卷约 511 MB（`df` 实测 511M）：314 MB 的包占 62%，再大就换真盘或只放必需文件。
 - 工具日志里卷的 label 是 `Virtual SD 卡`；`disk:7,0` 这类 id 每台机器/每次重建都可能变，脚本自己取。
 - 已 push 到 `/data` 的包，用 `adb shell 'cp -r /data/local/tmp/usbroot/. /storage/XXXX-XXXX/'` 走本地拷贝，比再 push 一次 FUSE 快且稳。
 - `sm set-virtual-disk true` 后 `sm list-disks` 可能要等几秒（脚本已轮询 15 s）；仍为空就手工 `sleep 5; sm list-disks` 再 `sm partition disk:7,0 public`。
-- `sm partition` 会格式化虚拟盘；重启后不一定自动挂回，先 `./assets/rk-virtual-disk.sh status`。
+- `sm partition` 会格式化虚拟盘。**`set-virtual-disk` 是持久开关：重启后卷会自动挂回**，所以 teardown 不能等「验完」，要在重启/收工前做（见下「虚拟卷红线」）。
 
 **删 xml 的时机**：工具先整份解析再逐条执行，**触发后 3～4 s 删卷根 `CpService.xml` 不影响正在跑的条目**（实测 07:30:30 触发、07:30:34 删、07:30:41 正常装完），还能避免重启循环。
+
+**虚拟卷红线（踩过：连续几轮无限重启）**：`sm` 卷是 `/data/media/virtual_disk` 里的一个镜像文件，不是物理盘上的分区。它随 `set-virtual-disk` 持久设置**每次开机被重新挂回 `/storage/XXXX-XXXX`**——所以：
+
+- 卷根留着 `install`+`cmd reboot` 的 xml，重启后工具枚举到卷 → 重跑 → 再重启，成死循环；**拔物理 U 盘没用**，因为卷不在盘上（真盘拔了才带走 xml）。
+- 只删 xml 不 teardown 也不够：卷还在，下一轮验证或下一次忘删就复现。**teardown 三件事一起做**（删卷根 xml + 卸卷 + 删镜像），并顺手确认 `emulated` 恢复可写。
+- 收尾三查，缺一不可：`ls /storage/*/CpService.xml` 空 ｜ `sm list-volumes all` 无 `public` 卷 ｜ `ls -l /data/media/virtual_disk` 不存在。
+- 已经在循环：抢 adb 窗口 `rm -f /storage/*/CpService.xml`，再 `sm set-virtual-disk false` + `rm -f /data/media/virtual_disk`；排队的那次 reboot 仍会执行一次。抢不到 adb 就 recovery 清 `/data` 或线刷。
+- 母盘/交付盘不要拿来直接验证：虚拟卷只改 `/data`，碰不到母盘；真盘验证用一张专用测试盘。
 
 **真盘**：插盘后看
 
@@ -285,6 +295,7 @@ adb shell 'setprop persist.cps.xml.run.time 0'
 |---|---|---|
 | 插盘完全没反应 | 盘只读 / 卷不可写；或根目录没有 `CpService.xml`（大小写也算） | `logcat -s _Command` 看有没有 `--getAbsolutePath---`；换可写盘 |
 | 设备一直重启（重启循环） | 卷根留着带 `install`+`cmd reboot` 的 xml，每次开机自动执行 | 进得去 adb 就 `rm -f /storage/*/CpService.xml` 断环，再卸应用、teardown；排队的那次 reboot 仍会执行一次 |
+| 拔了 U 盘还在重启 | 用的是 `sm` 虚拟卷：卷是 `/data/media/virtual_disk` 镜像，重启自动挂回，跟物理盘无关 | `rm -f /storage/*/CpService.xml`；`sm set-virtual-disk false`；`rm -f /data/media/virtual_disk`；抢不到 adb 就 recovery 清 `/data` |
 | 某条动作像没执行 | `params` 为空被静默跳过（`remount` 最容易踩） | 所有 `<item>` 带非空 `params` |
 | `logo` 拷了但不生效 | 文件不叫 `logo.img`，`dd` 读死 `/sdcard/logo.img` | 文件名固定 |
 | `bootanimation` 的 `chmod` 报错 | 文件不叫 `bootanimation.zip` | 文件名固定 |

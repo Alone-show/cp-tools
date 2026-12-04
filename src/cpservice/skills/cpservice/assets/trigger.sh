@@ -20,4 +20,6 @@ sleep 10
 adb shell "logcat -d | grep -E 'USBReceiver|TaskThread|XmlPullParser|System.err' | tail -40"
 adb shell 'for f in /sdcard/*.log; do echo "### $f"; cat "$f"; done 2>/dev/null'
 
-echo "清理：adb shell 'rm -rf \"$DEV_PATH\"'"
+echo "⚠ 重启前必须清理（目录在设备里、不在盘上，拔盘无效；下次广播会复跑，包内有 reboot 就是循环）："
+echo "   adb shell 'rm -rf \"$DEV_PATH\"'; adb shell 'rm -f /data/local/tmp/no_reboot'"
+echo "   adb shell 'ls /storage/*/E9631Service.xml'   # 必须空"

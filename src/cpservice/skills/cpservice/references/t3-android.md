@@ -116,6 +116,8 @@ adb shell 'dumpsys package <包名> | grep -i MEDIA_MOUNTED'     # 有没有 MED
 
 ### 5.1 认设备 / 工具
 
+验证前先 `../assets/otg-peripheral/install.sh`（T3 已实证）：装完 `otg_role` 应读回 `usb_device`，之后每次重启 adb 自己回来，不用手切。
+
 ```bash
 adb devices -l && adb shell id
 adb shell getprop ro.build.cp.version; adb shell getprop ro.build.version.release
@@ -133,6 +135,13 @@ adb shell 'logcat -d | grep -E "USBReceiver|TaskThread|XmlPullParser|System.err"
 ```
 
 `TaskThread: action = cmdparams =…` 才是真执行；`am broadcast result=0` 不代表有人处理；`XmlPullParserException` = xml 不合法。
+
+**重启循环红线（和 RK 同一条规则：触发源必须在重启前清掉）**：T3 的入口同样是「卷上的 `E9631Service.xml` + `MEDIA_MOUNTED` 广播」，包里有 `reboot` 时：
+
+- **真盘**：拔盘即断环，xml 随盘走。单 USB 口的设备插盘会挤掉 adb（§7.3 等回线，别判失败）。
+- **假挂载**：`/storage/udisk(id=TEST)` 是设备里的普通目录、不在盘上，**拔盘对它没作用**；它自己不发广播，但只要目录和 xml 还在，下一次 `MEDIA_MOUNTED`（再插盘、再广播）就会重跑一遍并再 reboot → 看着像循环。验证完/重启前 `rm -rf`，别指望重启自动清掉（部分机型 `/storage` 是 rootfs，重启可能丢，但不能依赖）。
+- **`sm` 虚拟卷**（Android 6 也支持）：同 RK，卷是 `/data/media/virtual_disk` 镜像，重启自动挂回，**拔物理盘无效**。
+- 收尾三查：`ls -d '/storage/udisk(id=TEST)'` 不存在 ｜ `ls /storage/*/E9631Service.xml` 空 ｜ `/data/local/tmp/no_reboot` 已删。
 
 ### 5.3 脚本脱机（不经过工具）
 
@@ -161,7 +170,7 @@ adb shell 'cat /sdcard/setup_xxx.log'
 adb shell 'rm -rf "/storage/udisk(id=TEST)" /data/local/tmp/usbroot; rm -f /data/local/tmp/no_reboot'
 ```
 
-`no_reboot` 不删，这台设备以后刷什么包都不重启；假挂载目录不删，下次广播会重复触发。
+`no_reboot` 不删，这台设备以后刷什么包都不重启；假挂载目录不删，下一次 `MEDIA_MOUNTED` 广播会重复触发（包里有 `reboot` 就是循环）。**这两样都在重启前清掉**，不要等「验完再说」，也不要依赖重启把它们冲掉。
 
 ## 6. 坑表（t3_spring / Android 6.0.1）
 
@@ -177,6 +186,8 @@ adb shell 'rm -rf "/storage/udisk(id=TEST)" /data/local/tmp/usbroot; rm -f /data
 | bootlogo 后 `boot` 分区 hash 没变 | 实际写 bootloader 分区（`/dev/block/mmcblk0p2`） | 别用分区 hash 下结论，看真机画面 |
 | 插上真 U 盘 adb 掉线 | 单 USB 口 OTG 被盘占用 | 分口插，或假挂载验证 |
 | 重启后 adb 一直不回来 | 见 SKILL §7.3 | 超时仍未回线才提示用户切 DEVICE，再继续 `adb wait-for-device` |
+| 设备反复重启（重启循环） | 真盘没拔：重启后 vold 重新挂载，`USBReceiver` 收到 `MEDIA_MOUNTED` 再跑一遍 xml（含 `reboot`） | 拔盘即断环；`rm -f /storage/*/E9631Service.xml`；排队的那次 reboot 仍会执行一次 |
+| 拔了盘还重启 / 重启后又跑一遍 | 用了 `sm` 虚拟卷（卷在 `/data`、重启自动挂回，与物理盘无关），或假挂载目录没删又被广播命中 | 同 RK：`rm -f /storage/*/E9631Service.xml` + `sm set-virtual-disk false` + `rm -f /data/media/virtual_disk`；假挂载 `rm -rf "/storage/udisk(id=TEST)"` |
 
 ---
 
